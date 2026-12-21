@@ -438,181 +438,161 @@
 
         // --- Firebase Setup (Strict Rules + Safe External Check) ---
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'siamquiz-default';
+        const GOOGLE_SHEET_URL = 'https://script.google.com/macros/s/AKfycbyZGhdKDPRuEpC3flcNWq1v-3ctTwXcnL4s3Y5lxS06tb2IMmW_vt7TIamKroZlciktHw/exec';
         let app = null;
         let auth = null;
         let db = null;
         let isBackendReady = false;
 
-        try {
-            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-                const firebaseConfig = JSON.parse(__firebase_config);
-                app = initializeApp(firebaseConfig);
-                auth = getAuth(app);
-                db = getFirestore(app);
-                isBackendReady = true;
+        // --- Helper: ส่งข้อมูลไปยัง Google Sheet ผ่าน Apps Script ---
+        async function sendToGoogleSheet(payload) {
+            try {
+                await fetch(GOOGLE_SHEET_URL, {
+                    method: 'POST',
+                    mode: 'no-cors', // ป้องกัน CORS block บนเบราว์เซอร์
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload)
+                });
+            } catch (err) {
+                console.warn('Google Sheet sync warning:', err);
             }
-        } catch (err) {
-            console.error("Config parse error:", err);
         }
-
-        // --- Constants: โทนสีไทยโมเดิร์น + รูปทรงเรขาคณิตสไตล์ Kahoot (▲ ◆ ● ■) ---
-        const AVATARS = ['🪷','🐘','🐯','🦚','👑','🎯','🌺','💎','🏮','⭐','🦋','🦁','🐼','🐱','🐶','🐸'];
-        const OPTION_STYLES = [
-            { bg: 'bg-[#e21b3c] hover:bg-[#f02d4e] border-b-4 border-[#9f1239]', bar: 'bg-[#e21b3c]', icon: '▲', name: 'สามเหลี่ยมแดง' },
-            { bg: 'bg-[#1368ce] hover:bg-[#257ae0] border-b-4 border-[#0e4a94]', bar: 'bg-[#1368ce]', icon: '◆', name: 'ข้าวหลามตัดน้ำเงิน' },
-            { bg: 'bg-[#d89e00] hover:bg-[#ebb110] text-white border-b-4 border-[#9a7000]', bar: 'bg-[#d89e00]', icon: '●', name: 'วงกลมเหลือง' },
-            { bg: 'bg-[#26890c] hover:bg-[#31a313] border-b-4 border-[#195c07]', bar: 'bg-[#26890c]', icon: '■', name: 'สี่เหลี่ยมเขียว' }
-        ];
-
-        const DEFAULT_QUESTIONS = [
-            {
-                q: "ประเทศไทยมีทั้งหมดกี่จังหวัด (นับรวมกรุงเทพมหานคร)?",
-                options: ["75 จังหวัด", "76 จังหวัด", "77 จังหวัด", "78 จังหวัด"],
-                correct: 2,
-                time: 15
-            },
-            {
-                q: "ดอกไม้ประจำชาติของประเทศไทยคือดอกอะไร?",
-                options: ["ดอกบัวหลวง", "ดอกราชพฤกษ์ (คูน)", "ดอกมะลิ", "ดอกจำปา"],
-                correct: 1,
-                time: 15
-            },
-            {
-                q: "อะไรเอ่ย... ยิ่งตัดยิ่งยาว?",
-                options: ["เส้นผม", "เล็บมือ", "ถนน", "กางเกง"],
-                correct: 2,
-                time: 15
-            },
-            {
-                q: "จังหวัดใดที่มีพื้นที่มากที่สุดในประเทศไทย?",
-                options: ["เชียงใหม่", "นครราชสีมา", "กาญจนบุรี", "ตาก"],
-                correct: 1,
-                time: 15
-            },
-            {
-                q: "สีเขียวหยกมีความหมายมงคลอย่างไรในวัฒนธรรมไทย?",
-                options: ["ความอุดมสมบูรณ์ ร่มเย็น", "ความโศกเศร้า", "ความมืดมิด", "ความร้อนแรง"],
-                correct: 0,
-                time: 15
-            }
-        ];
 
         // --- App State ---
         let currentUser = null;
-        let myRole = null; // 'host' | 'player'
         let currentRoomCode = null;
+        let myRole = null;
         let myPlayerId = null;
-        let localQuestions = JSON.parse(JSON.stringify(DEFAULT_QUESTIONS));
         let roomData = null;
         let playersList = [];
         let unsubRoom = null;
         let unsubPlayers = null;
         let timerInterval = null;
-        let soundEnabled = true;
-        let lastRevealedIndex = -1;
+        let countdownTimer = null;
         let isSubmittingAnswer = false;
         let isAutoRevealing = false;
-        let countdownTimer = null;
+        let lastRevealedIndex = -1;
+        let soundEnabled = true;
         let confettiActive = false;
         let confettiReq = null;
 
-        // --- Utility: ป้องกัน XSS เมื่อแสดงชื่อหรือคำถาม ---
-        function escapeHtml(str) {
-            if (typeof str !== 'string') return '';
-            return str
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;")
-                .replace(/'/g, "&#039;");
+        const AVATARS = ['🪷', '🐘', '🐯', '🦁', '🦚', '🐢', '🦋', '🌟', '🔥', '🍀', '🎯', '🚀'];
+        const OPTION_STYLES = [
+            { icon: '▲', bg: 'bg-rose-600 hover:bg-rose-500 border-b-4 border-rose-800', bar: 'bg-rose-600' },
+            { icon: '◆', bg: 'bg-blue-600 hover:bg-blue-500 border-b-4 border-blue-800', bar: 'bg-blue-600' },
+            { icon: '●', bg: 'bg-amber-500 hover:bg-amber-400 border-b-4 border-amber-700', bar: 'bg-amber-500' },
+            { icon: '■', bg: 'bg-emerald-600 hover:bg-emerald-500 border-b-4 border-emerald-800', bar: 'bg-emerald-600' }
+        ];
+
+        let localQuestions = [
+            {
+                q: "เมืองหลวงของประเทศไทยในสมัยกรุงศรีอยุธยาคือจังหวัดใด?",
+                options: ["สุโขทัย", "พระนครศรีอยุธยา", "ธนบุรี", "เชียงใหม่"],
+                correct: 1,
+                time: 15
+            },
+            {
+                q: "ขนมไทยชนิดใดที่มักใช้ในงานมงคลสมรสและมีชื่อเป็นสิริมงคล?",
+                options: ["ทองหยอด", "ขนมครก", "เฉาก๊วย", "ลอดช่อง"],
+                correct: 0,
+                time: 15
+            },
+            {
+                q: "สัตว์ประจำชาติของประเทศไทยคือสัตว์ชนิดใด?",
+                options: ["เสือโคร่ง", "ช้างไทย", "นกยูง", "ควายไทย"],
+                correct: 1,
+                time: 15
+            }
+        ];
+
+        // --- Safe Firebase Initialization ---
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+            try {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+                isBackendReady = true;
+            } catch (err) {
+                console.error("Firebase init error:", err);
+            }
         }
 
-        // --- Sound Effects (Tone.js) ---
-        let synth = null;
-        function ensureAudio() {
-            if (!soundEnabled) return false;
-            try {
-                if (typeof Tone === 'undefined') return false;
-                if (Tone.context.state !== 'running') Tone.start();
-                if (!synth) synth = new Tone.PolySynth(Tone.Synth).toDestination();
-                return true;
-            } catch (e) { return false; }
+        // --- Utility Helpers ---
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
         }
-        function playSound(type) {
-            if (!ensureAudio()) return;
-            const now = Tone.now();
-            try {
-                if (type === 'click') synth.triggerAttackRelease("D5", "0.08", now);
-                if (type === 'correct') {
-                    synth.triggerAttackRelease("C5", "0.1", now);
-                    synth.triggerAttackRelease("D5", "0.1", now + 0.08);
-                    synth.triggerAttackRelease("G5", "0.22", now + 0.16);
+
+        function showScreen(id) {
+            const screens = [
+                'screen-loading', 'screen-home', 'screen-host-setup', 'screen-host-lobby',
+                'screen-host-question', 'screen-countdown', 'screen-host-leaderboard',
+                'screen-player-lobby', 'screen-player-question', 'screen-player-feedback', 'screen-podium'
+            ];
+            screens.forEach(s => {
+                const el = document.getElementById(s);
+                if (el) el.classList.toggle('hidden', s !== id);
+            });
+            const badge = document.getElementById('header-room-badge');
+            const codeEl = document.getElementById('header-room-code');
+            if (badge && codeEl) {
+                if (currentRoomCode && id !== 'screen-home' && id !== 'screen-loading' && id !== 'screen-host-setup') {
+                    badge.classList.remove('hidden');
+                    codeEl.textContent = currentRoomCode;
+                } else {
+                    badge.classList.add('hidden');
                 }
-                if (type === 'wrong') {
-                    synth.triggerAttackRelease("D3", "0.15", now);
-                    synth.triggerAttackRelease("C3", "0.25", now + 0.12);
-                }
-                if (type === 'tick') synth.triggerAttackRelease("A4", "0.03", now);
-                if (type === 'fanfare') {
-                    synth.triggerAttackRelease("C4", "0.12", now);
-                    synth.triggerAttackRelease("D4", "0.12", now + 0.1);
-                    synth.triggerAttackRelease("E4", "0.12", now + 0.2);
-                    synth.triggerAttackRelease("G4", "0.14", now + 0.3);
-                    synth.triggerAttackRelease("C5", "0.45", now + 0.42);
-                }
-            } catch (e) {}
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 border-emerald-300',
+                error: 'bg-rose-700 border-rose-300',
+                warn: 'bg-amber-600 border-amber-300',
+                info: 'bg-slate-800 border-amber-400'
+            };
+            toast.className = `${colors[type] || colors.info} text-white font-bold px-4 py-3 rounded-2xl shadow-xl border text-center text-sm animate-pop`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3200);
         }
 
         window.toggleSound = function() {
             soundEnabled = !soundEnabled;
-            document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
-            const txt = document.getElementById('sound-text');
-            if (txt) txt.textContent = soundEnabled ? 'เสียงเปิด' : 'เสียงปิด';
+            const icon = document.getElementById('sound-icon');
+            const text = document.getElementById('sound-text');
+            if (icon) icon.textContent = soundEnabled ? '🔊' : '🔇';
+            if (text) text.textContent = soundEnabled ? 'เสียงเปิด' : 'เสียงปิด';
         };
 
-        // --- Toast Notifications ---
-        function showToast(msg, type = 'info') {
-            const container = document.getElementById('toast-container');
-            const colors = {
-                info: 'bg-indigo-900 border-amber-400 text-amber-50',
-                success: 'bg-emerald-700 border-emerald-300 text-white',
-                error: 'bg-rose-700 border-rose-300 text-white',
-                warn: 'bg-amber-500 border-amber-200 text-rose-950'
-            };
-            const el = document.createElement('div');
-            el.className = `${colors[type] || colors.info} font-bold px-4 py-3 rounded-2xl shadow-xl border-2 text-center animate-pop pointer-events-auto text-sm sm:text-base`;
-            el.textContent = msg;
-            container.appendChild(el);
-            setTimeout(() => {
-                el.style.opacity = '0';
-                el.style.transition = 'opacity 0.3s';
-                setTimeout(() => el.remove(), 300);
-            }, 2800);
+        function playSound(type) {
+            if (!soundEnabled || typeof Tone === 'undefined') return;
+            try {
+                if (Tone.context.state !== 'running') Tone.start();
+                const synth = new Tone.Synth().toDestination();
+                if (type === 'click') synth.triggerAttackRelease('C5', '16n');
+                else if (type === 'tick') synth.triggerAttackRelease('G5', '32n');
+                else if (type === 'correct') {
+                    synth.triggerAttackRelease('E5', '16n');
+                    setTimeout(() => synth.triggerAttackRelease('G5', '16n'), 100);
+                } else if (type === 'wrong') synth.triggerAttackRelease('A3', '8n');
+                else if (type === 'fanfare') {
+                    synth.triggerAttackRelease('C5', '8n');
+                    setTimeout(() => synth.triggerAttackRelease('E5', '8n'), 120);
+                    setTimeout(() => synth.triggerAttackRelease('G5', '4n'), 240);
+                }
+            } catch (e) {}
         }
 
-        // --- Screen Management ---
-        function showScreen(id) {
-            const screens = [
-                'screen-loading', 'screen-home', 'screen-host-setup',
-                'screen-host-lobby', 'screen-host-question', 'screen-countdown', 'screen-host-leaderboard',
-                'screen-player-lobby', 'screen-player-question', 'screen-player-feedback',
-                'screen-podium'
-            ];
-            screens.forEach(s => {
-                const el = document.getElementById(s);
-                if (el) el.classList.add('hidden');
-            });
-            const target = document.getElementById(id);
-            if (target) target.classList.remove('hidden');
-
-            const badge = document.getElementById('header-room-badge');
-            if (currentRoomCode && id !== 'screen-home' && id !== 'screen-host-setup') {
-                badge.classList.remove('hidden');
-                document.getElementById('header-room-code').textContent = currentRoomCode;
-            } else {
-                badge.classList.add('hidden');
-            }
-        }
         window.showScreen = showScreen;
 
         // --- Auth Init ---
@@ -726,6 +706,13 @@
                 currentRoomCode = roomCode;
                 myRole = 'host';
                 document.getElementById('host-lobby-code').textContent = roomCode;
+                // บันทึกการสร้างห้องลง Google Sheet
+                sendToGoogleSheet({
+                    action: 'create_room',
+                    roomCode: roomCode,
+                    playerId: currentUser.uid,
+                    playerName: 'HOST'
+                });
                 subscribeToRoom(roomCode);
                 showScreen('screen-host-lobby');
                 showToast(`เปิดห้อง ${roomCode} เรียบร้อยแล้ว!`, 'success');
@@ -784,6 +771,16 @@
 
                 document.getElementById('player-lobby-avatar').textContent = avatar;
                 document.getElementById('player-lobby-name').textContent = name;
+                // บันทึกผู้เล่นเข้าร่วมลง Google Sheet
+                sendToGoogleSheet({
+                    action: 'join_room',
+                    roomCode: code,
+                    playerId: myPlayerId,
+                    playerName: name,
+                    avatar: avatar,
+                    score: 0,
+                    streak: 0
+                });
                 subscribeToRoom(code);
                 showScreen('screen-player-lobby');
                 showToast("เข้าร่วมห้องสำเร็จ!", "success");
@@ -1130,6 +1127,19 @@
                     streak: newStreak,
                     lastAnswerIndex: optIndex,
                     lastAnswerQIndex: roomData.currentQIndex,
+                    lastPointsEarned: points
+                });
+                // บันทึกคำตอบและคะแนนล่าสุดลง Google Sheet
+                sendToGoogleSheet({
+                    action: 'submit_answer',
+                    roomCode: currentRoomCode,
+                    playerId: myPlayerId,
+                    playerName: me ? me.name : '',
+                    avatar: me ? me.avatar : '',
+                    score: newScore,
+                    streak: newStreak,
+                    lastAnswerQIndex: roomData.currentQIndex,
+                    lastAnswerIndex: optIndex,
                     lastPointsEarned: points
                 });
             } catch (err) {
