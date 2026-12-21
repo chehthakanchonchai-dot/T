@@ -2,19 +2,19 @@
 <html lang="th">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>สยามควิซ (SiamQuiz) - เกมตอบคำถามเพื่อนในห้อง</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>สยามควิซ (SiamQuiz) - เกมตอบคำถามสไตล์ Kahoot</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Kanit & Sarabun & Noto Serif Thai -->
+    <!-- Google Fonts: Kanit & Noto Serif Thai -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700;800&family=Noto+Serif+Thai:wght@600;700;800&display=swap" rel="stylesheet">
-    <!-- Tone.js for Sound Effects (Thai-inspired pentatonic chimes) -->
+    <!-- Tone.js สำหรับเสียงเอฟเฟกต์ (ไม่ต้องใช้ไฟล์เสียงภายนอก) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
     <style>
         body {
             font-family: 'Kanit', sans-serif;
-            touch-action: manipulation;
-            overflow-x: hidden;
         }
         .font-thai-serif {
             font-family: 'Noto Serif Thai', 'Kanit', serif;
@@ -363,7 +363,7 @@
                 <p class="text-amber-100/80">ลุ้นกันว่าเพื่อนๆ ในห้องจะตอบว่าอะไร...</p>
             </div>
 
-            <!-- ปุ่มกดเลือกคำตอบ 4 สีไทยๆ -->
+            <!-- ปุ่มกดเลือกคำตอบ 4 สีสไตล์ Kahoot -->
             <div id="player-options-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
         </div>
 
@@ -436,12 +436,24 @@
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, setDoc, getDoc, updateDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        // --- Firebase Setup (Strict Rules) ---
+        // --- Firebase Setup (Strict Rules + Safe External Check) ---
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'siamquiz-default';
-        const firebaseConfig = JSON.parse(__firebase_config);
-        const app = initializeApp(firebaseConfig);
-        const auth = getAuth(app);
-        const db = getFirestore(app);
+        let app = null;
+        let auth = null;
+        let db = null;
+        let isBackendReady = false;
+
+        try {
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+                isBackendReady = true;
+            }
+        } catch (err) {
+            console.error("Config parse error:", err);
+        }
 
         // --- Constants: โทนสีไทยโมเดิร์น + รูปทรงเรขาคณิตสไตล์ Kahoot (▲ ◆ ● ■) ---
         const AVATARS = ['🪷','🐘','🐯','🦚','👑','🎯','🌺','💎','🏮','⭐','🦋','🦁','🐼','🐱','🐶','🐸'];
@@ -478,7 +490,7 @@
                 time: 15
             },
             {
-                q: "สีของตัวเลือก 'ง' (ปุ่มเขียวหยก) มีความหมายมงคลอย่างไรในวัฒนธรรมไทย?",
+                q: "สีเขียวหยกมีความหมายมงคลอย่างไรในวัฒนธรรมไทย?",
                 options: ["ความอุดมสมบูรณ์ ร่มเย็น", "ความโศกเศร้า", "ความมืดมิด", "ความร้อนแรง"],
                 correct: 0,
                 time: 15
@@ -532,7 +544,6 @@
             try {
                 if (type === 'click') synth.triggerAttackRelease("D5", "0.08", now);
                 if (type === 'correct') {
-                    // Pentatonic chime (กลิ่นอายดนตรีไทย)
                     synth.triggerAttackRelease("C5", "0.1", now);
                     synth.triggerAttackRelease("D5", "0.1", now + 0.08);
                     synth.triggerAttackRelease("G5", "0.22", now + 0.16);
@@ -606,6 +617,11 @@
 
         // --- Auth Init ---
         async function initApp() {
+            if (!isBackendReady) {
+                showScreen('screen-home');
+                showToast("รันนอกระบบ: กรุณาตั้งค่าฐานข้อมูลก่อนสร้าง/เข้าห้องออนไลน์", "warn");
+                return;
+            }
             try {
                 if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
                     await signInWithCustomToken(auth, __initial_auth_token);
@@ -616,6 +632,7 @@
                 showScreen('screen-home');
             } catch (err) {
                 console.error("Auth error:", err);
+                showScreen('screen-home');
                 showToast("เชื่อมต่อระบบไม่สำเร็จ กรุณารีเฟรชหน้าเว็บ", "error");
             }
         }
@@ -675,13 +692,15 @@
 
         // --- Create Room (Host) ---
         window.createRoomAsHost = async function() {
-            if (!currentUser) return;
+            if (!isBackendReady || !currentUser) {
+                showToast("ยังไม่ได้เชื่อมต่อฐานข้อมูล Firebase สำหรับโหมดออนไลน์", "warn");
+                return;
+            }
             playSound('click');
             const btn = document.getElementById('btn-create-room');
             btn.disabled = true;
 
             try {
-                // สุ่มรหัสห้อง 4 หลักที่ไม่ซ้ำกับห้องที่มีอยู่ (ลองได้สูงสุด 5 ครั้ง)
                 let roomCode = '';
                 for (let attempt = 0; attempt < 5; attempt++) {
                     const candidate = Math.floor(1000 + Math.random() * 9000).toString();
@@ -720,7 +739,10 @@
 
         // --- Join Room (Player) ---
         window.joinRoom = async function() {
-            if (!currentUser) return;
+            if (!isBackendReady || !currentUser) {
+                showToast("ยังไม่ได้เชื่อมต่อฐานข้อมูล Firebase สำหรับโหมดออนไลน์", "warn");
+                return;
+            }
             playSound('click');
             const code = document.getElementById('input-room-code').value.trim();
             const name = document.getElementById('input-player-name').value.trim();
@@ -773,7 +795,7 @@
             }
         };
 
-        // --- Real-time Subscriptions (No complex queries) ---
+        // --- Real-time Subscriptions ---
         function subscribeToRoom(roomCode) {
             if (unsubRoom) unsubRoom();
             if (unsubPlayers) unsubPlayers();
@@ -877,7 +899,7 @@
                 if (numEl) {
                     numEl.textContent = count;
                     numEl.classList.remove('animate-count');
-                    void numEl.offsetWidth; // trigger reflow
+                    void numEl.offsetWidth;
                     numEl.classList.add('animate-count');
                 }
                 playSound('tick');
@@ -1088,7 +1110,7 @@
             const q = roomData.questions[roomData.currentQIndex];
             const isCorrect = (optIndex === q.correct);
             const totalTime = q.time || 15;
-            const startMs = (roomData.qStartTime || Date.now()) + 1950; // หักช่วงนับถอยหลัง 3-2-1
+            const startMs = (roomData.qStartTime || Date.now()) + 1950;
             const elapsedSec = Math.max(0, (Date.now() - startMs) / 1000);
             const ratio = Math.max(0, Math.min(1, 1 - (elapsedSec / totalTime)));
 
@@ -1191,7 +1213,7 @@
             }
         }
 
-        // --- Synced Timer (อิงเวลาเริ่มข้อจากเซิร์ฟเวอร์) ---
+        // --- Synced Timer ---
         function startSyncedTimer(seconds, startTimeMs, elementId, onExpire) {
             clearInterval(timerInterval);
             const el = document.getElementById(elementId);
@@ -1256,7 +1278,7 @@
             showScreen('screen-home');
         };
 
-        // --- Confetti Canvas (โทนสีทอง-แดงชาด-หยก) ---
+        // --- Confetti Canvas ---
         function startConfetti() {
             confettiActive = true;
             const canvas = document.getElementById('confetti-canvas');
