@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>สยามควิซ (SiamQuiz) - เกมตอบคำถามเพื่อนในห้อง</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Kanit & Sarabun & Noto Serif Thai -->
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700;800&family=Noto+Serif+Thai:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Tone.js for Sound Effects (Thai-inspired pentatonic chimes) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body {
+            font-family: 'Kanit', sans-serif;
+            touch-action: manipulation;
+            overflow-x: hidden;
+        }
+        .font-thai-serif {
+            font-family: 'Noto Serif Thai', 'Kanit', serif;
+        }
+        /* พื้นหลังโทนคราม-แดงชาด ลายไทยประยุกต์ */
+        .bg-siam {
+            background-color: #161b33;
+            background-image: 
+                radial-gradient(circle at 20% 20%, rgba(190, 24, 93, 0.22) 0%, transparent 45%),
+                radial-gradient(circle at 80% 10%, rgba(217, 119, 6, 0.25) 0%, transparent 40%),
+                radial-gradient(circle at 50% 90%, rgba(15, 118, 110, 0.22) 0%, transparent 50%),
+                url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23d4af37' fill-opacity='0.06'%3E%3Cpath d='M30 0l15 30-15 30L15 30z'/%3E%3Cpath d='M30 10l10 20-10 20-10-20z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+        }
+        /* การ์ดขอบทองแบบไทยโมเดิร์น */
+        .card-siam {
+            background: rgba(255, 251, 235, 0.96);
+            border: 2px solid #d4af37;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(212, 175, 55, 0.35);
+        }
+        /* ปุ่ม 3 มิติ กดมันส์มือ */
+        .btn-3d {
+            transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.3);
+        }
+        .btn-3d:hover:not(:disabled) {
+            filter: brightness(1.06);
+        }
+        .btn-3d:active:not(:disabled) {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+        }
+        .btn-3d:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+        /* ปุ่มสีทองอร่าม */
+        .btn-gold {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 50%, #b45309 100%);
+            color: #fffbeb;
+            border: 1px solid #fde68a;
+        }
+        /* ปุ่มสีเขียวหยก */
+        .btn-jade {
+            background: linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%);
+            color: #ffffff;
+            border: 1px solid #a7f3d0;
+        }
+        /* ปุ่มสีแดงชาด */
+        .btn-crimson {
+            background: linear-gradient(135deg, #e11d48 0%, #be123c 50%, #9f1239 100%);
+            color: #ffffff;
+            border: 1px solid #fecdd3;
+        }
+        /* Kahoot-style Shape Buttons */
+        .k-btn {
+            transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.28);
+        }
+        .k-btn:active:not(:disabled) {
+            transform: translateY(5px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.28);
+        }
+        .k-shape {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.75rem;
+            line-height: 1;
+            filter: drop-shadow(0 2px 2px rgba(0,0,0,0.25));
+        }
+        /* Countdown pulse */
+        @keyframes countZoom {
+            0% { transform: scale(0.4); opacity: 0; }
+            50% { transform: scale(1.15); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-count {
+            animation: countZoom 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        /* แอนิเมชัน */
+        .animate-pop {
+            animation: popIn 0.32s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.9); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-float {
+            animation: float 3.2s ease-in-out infinite;
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-7px); }
+        }
+        /* Canvas พลุกระดาษทอง */
+        #confetti-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0,0,0,0.05); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: #d4af37; border-radius: 10px; }
+    </style>
+</head>
+<body class="bg-siam text-amber-50 min-h-screen flex flex-col">
+
+    <!-- Canvas สำหรับพลุกระดาษฉลองชัย -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- แจ้งเตือน Toast (ไม่ใช้ alert/confirm) -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
+
+    <!-- แถบเมนูด้านบน -->
+    <header class="w-full px-4 py-3 flex items-center justify-between bg-[#0f1326]/80 backdrop-blur-md border-b border-amber-500/30 sticky top-0 z-30">
+        <div class="flex items-center gap-2.5 cursor-pointer group" onclick="goHomeConfirm()">
+            <div class="bg-gradient-to-br from-amber-300 via-amber-500 to-amber-700 text-[#161b33] font-thai-serif font-extrabold text-xl w-10 h-10 rounded-xl shadow-lg flex items-center justify-center border border-amber-200 group-hover:scale-105 transition">
+                ส
+            </div>
+            <div class="leading-tight">
+                <span class="font-thai-serif font-extrabold text-xl tracking-wide text-amber-200 block">สยามควิซ</span>
+                <span class="text-[11px] text-amber-400/80 block -mt-1">SiamQuiz ห้องเรียนหรรษา</span>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <button id="sound-toggle" onclick="toggleSound()" class="bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 px-3 py-1.5 rounded-xl text-sm font-semibold transition flex items-center gap-1.5 text-amber-100" title="เปิด/ปิดเสียง">
+                <span id="sound-icon">🔊</span>
+                <span class="hidden sm:inline text-xs" id="sound-text">เสียงเปิด</span>
+            </button>
+            <div id="header-room-badge" class="hidden bg-amber-950/80 border border-amber-400/50 px-3 py-1.5 rounded-xl text-sm font-bold tracking-wider text-amber-100">
+                รหัสห้อง: <span id="header-room-code" class="text-amber-300 font-extrabold">----</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- พื้นที่หลัก -->
+    <main class="flex-1 flex flex-col items-center justify-center p-4 w-full max-w-5xl mx-auto">
+
+        <!-- หน้ากำลังโหลด -->
+        <div id="screen-loading" class="text-center animate-pop">
+            <div class="w-16 h-16 border-4 border-amber-400 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+            <p class="text-lg font-semibold text-amber-200 font-thai-serif">กำลังเชื่อมต่อห้องประลองปัญญา...</p>
+        </div>
+
+        <!-- 1. หน้าแรก (Landing) -->
+        <div id="screen-home" class="hidden w-full max-w-md mx-auto animate-pop">
+            <div class="text-center mb-7">
+                <div class="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-gradient-to-br from-amber-500/25 to-rose-700/25 border-2 border-amber-400/60 mb-4 animate-float shadow-2xl">
+                    <span class="text-5xl">🪷</span>
+                </div>
+                <h1 class="font-thai-serif text-4xl sm:text-5xl font-extrabold tracking-tight text-amber-200 drop-shadow-md mb-2">
+                    สยามควิซ
+                </h1>
+                <p class="text-amber-100/80 text-base sm:text-lg">เกมตอบคำถามสไตล์ไทย เล่นพร้อมกันทั้งห้อง</p>
+            </div>
+
+            <!-- การ์ดเข้าร่วมเกม -->
+            <div class="card-siam text-[#1e1b4b] rounded-3xl p-6 mb-5">
+                <div class="flex items-center justify-center gap-2 mb-4">
+                    <span class="h-[2px] w-8 bg-amber-500/60 rounded-full"></span>
+                    <h2 class="font-thai-serif text-xl font-bold text-rose-900">เข้าร่วมประลอง</h2>
+                    <span class="h-[2px] w-8 bg-amber-500/60 rounded-full"></span>
+                </div>
+                <div class="space-y-3.5">
+                    <div>
+                        <label class="block text-xs font-bold text-amber-900 mb-1 text-center">รหัสห้อง 4 หลักจากผู้คุมเกม</label>
+                        <input id="input-room-code" type="text" inputmode="numeric" maxlength="4" placeholder="• • • •"
+                            oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                            class="w-full text-center text-3xl font-extrabold tracking-[0.3em] py-3 px-4 rounded-2xl border-2 border-amber-300 focus:border-rose-700 focus:outline-none bg-white text-rose-950 transition shadow-inner">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-amber-900 mb-1 text-center">นามแฝง / ชื่อเล่นของคุณ</label>
+                        <input id="input-player-name" type="text" maxlength="16" placeholder="เช่น น้องต้นข้าว"
+                            class="w-full text-center text-lg font-bold py-3 px-4 rounded-2xl border-2 border-amber-300 focus:border-rose-700 focus:outline-none bg-white text-slate-900 transition shadow-inner">
+                    </div>
+                    <button id="btn-join" onclick="joinRoom()"
+                        class="w-full btn-3d btn-jade font-bold text-xl py-3.5 rounded-2xl mt-1">
+                        เข้าร่วมเล่นเลย!
+                    </button>
+                </div>
+            </div>
+
+            <!-- ปุ่มสร้างห้องสำหรับโฮสต์ -->
+            <button onclick="openHostSetup()"
+                class="w-full btn-3d btn-gold font-bold text-lg py-3.5 rounded-2xl flex items-center justify-center gap-2">
+                <span>👑</span>
+                <span>เปิดห้องใหม่ (เป็นเจ้าภาพ / ครูผู้สอน)</span>
+            </button>
+        </div>
+
+        <!-- 2. หน้าตั้งค่าคำถาม (Host Setup) -->
+        <div id="screen-host-setup" class="hidden w-full max-w-3xl mx-auto animate-pop">
+            <div class="card-siam text-slate-900 rounded-3xl p-5 sm:p-7">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b-2 border-amber-200">
+                    <div>
+                        <h2 class="font-thai-serif text-2xl font-extrabold text-rose-900">เตรียมชุดคำถาม</h2>
+                        <p class="text-sm text-amber-900/75">ใช้ชุดคำถามความรู้ไทยที่เตรียมไว้ให้ หรือแก้ไข/เพิ่มใหม่ได้ตามใจชอบ</p>
+                    </div>
+                    <button onclick="showScreen('screen-home')" class="text-amber-900 hover:text-rose-800 font-bold px-3.5 py-2 rounded-xl bg-amber-100 border border-amber-300 transition text-sm">
+                        ← กลับหน้าแรก
+                    </button>
+                </div>
+
+                <!-- รายการคำถาม -->
+                <div id="editor-questions-list" class="space-y-4 max-h-[52vh] overflow-y-auto pr-1.5 mb-5"></div>
+
+                <div class="flex flex-col sm:flex-row gap-3 pt-3 border-t-2 border-amber-200">
+                    <button onclick="addNewQuestionField()" class="btn-3d bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-400 font-bold py-3 px-4 rounded-2xl flex-1">
+                        ➕ เพิ่มข้อคำถาม
+                    </button>
+                    <button id="btn-create-room" onclick="createRoomAsHost()" class="btn-3d btn-jade font-bold text-lg py-3 px-6 rounded-2xl flex-1">
+                        ✅ สร้างห้องและรับรหัส
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. หน้าล็อบบี้เจ้าภาพ (Host Lobby) -->
+        <div id="screen-host-lobby" class="hidden w-full max-w-4xl mx-auto text-center animate-pop">
+            <div class="bg-[#0f1326]/75 backdrop-blur-md border-2 border-amber-400/60 rounded-3xl p-6 sm:p-8 shadow-2xl mb-6">
+                <p class="text-amber-200 text-lg font-medium mb-1">บอกเพื่อนๆ ให้ใส่รหัสห้องนี้ได้เลย</p>
+                <div id="host-lobby-code" class="font-thai-serif text-6xl sm:text-8xl font-extrabold tracking-[0.22em] text-amber-300 drop-shadow-lg my-3 select-all">
+                    ----
+                </div>
+                <div class="flex flex-wrap justify-center gap-3 mt-4">
+                    <button onclick="copyRoomCode()" class="bg-amber-500/20 hover:bg-amber-500/35 border border-amber-300/50 text-amber-100 font-bold py-2 px-4 rounded-xl text-sm transition">
+                        📋 คัดลอกรหัสห้อง
+                    </button>
+                    <span class="bg-rose-950/70 border border-amber-400/40 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 text-amber-100">
+                        👥 ผู้เข้าร่วม: <span id="host-player-count" class="text-amber-300 text-lg">0</span> คน
+                    </span>
+                </div>
+            </div>
+
+            <!-- ป้ายชื่อผู้เล่นที่เข้ามาแล้ว -->
+            <div id="host-players-grid" class="flex flex-wrap justify-center gap-3 mb-8 min-h-[100px] items-center">
+                <p class="text-amber-200/80 text-lg animate-pulse">กำลังรอเพื่อนๆ เข้ามาในห้อง...</p>
+            </div>
+
+            <div class="flex justify-center gap-4">
+                <button id="btn-start-game" onclick="hostStartGame()"
+                    class="btn-3d btn-jade font-extrabold text-2xl py-4 px-12 rounded-2xl shadow-2xl">
+                    🎮 เริ่มประลองเลย!
+                </button>
+            </div>
+        </div>
+
+        <!-- 4. หน้าคำถามเจ้าภาพ (Host Question) -->
+        <div id="screen-host-question" class="hidden w-full max-w-4xl mx-auto animate-pop">
+            <div class="flex items-center justify-between mb-4 px-1">
+                <span id="host-q-progress" class="bg-amber-950/80 border border-amber-400/50 px-4 py-1.5 rounded-full font-bold text-sm sm:text-base text-amber-100">
+                    ข้อ 1 / 5
+                </span>
+                <div id="host-timer" class="bg-gradient-to-br from-amber-300 to-amber-500 text-rose-950 font-extrabold text-2xl sm:text-3xl w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center shadow-xl border-4 border-amber-100">
+                    15
+                </div>
+                <div class="bg-amber-950/80 border border-amber-400/50 px-4 py-1.5 rounded-full font-bold text-sm sm:text-base text-amber-100">
+                    ตอบแล้ว: <span id="host-answered-count" class="text-emerald-300">0</span> / <span id="host-total-players">0</span>
+                </div>
+            </div>
+
+            <!-- กล่องคำถาม -->
+            <div class="card-siam text-slate-900 rounded-3xl p-6 sm:p-10 text-center mb-6">
+                <h2 id="host-q-text" class="font-thai-serif text-2xl sm:text-4xl font-extrabold leading-relaxed text-rose-950">
+                    กำลังโหลดคำถาม...
+                </h2>
+            </div>
+
+            <!-- ตัวเลือกบนจอใหญ่ -->
+            <div id="host-options-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6"></div>
+
+            <div class="text-center">
+                <button onclick="hostRevealAnswer()" class="btn-3d bg-amber-900/70 hover:bg-amber-800/80 border border-amber-400/50 text-amber-100 font-bold py-2.5 px-6 rounded-xl text-sm sm:text-base">
+                    ⏭️ ปิดรับคำตอบและแสดงเฉลยทันที
+                </button>
+            </div>
+        </div>
+
+        <!-- หน้าเตรียมตัวนับถอยหลัง 3-2-1 สไตล์ Kahoot -->
+        <div id="screen-countdown" class="hidden w-full max-w-md mx-auto text-center py-10">
+            <p id="countdown-label" class="font-thai-serif text-2xl sm:text-3xl font-bold text-amber-200 mb-4">เตรียมตัวให้พร้อม!</p>
+            <div id="countdown-number" class="inline-flex items-center justify-center w-36 h-36 rounded-full bg-gradient-to-br from-amber-300 via-amber-500 to-rose-600 text-[#161b33] font-extrabold text-7xl shadow-2xl border-4 border-amber-100 animate-count">
+                3
+            </div>
+            <p class="text-amber-100/80 mt-6 text-lg">ยิ่งตอบไว + ตอบถูกติดกัน ยิ่งได้คะแนนพุ่ง!</p>
+        </div>
+
+        <!-- 5. หน้าเฉลยและกระดานคะแนน (Host Leaderboard) -->
+        <div id="screen-host-leaderboard" class="hidden w-full max-w-4xl mx-auto animate-pop">
+            <div class="card-siam text-slate-900 rounded-3xl p-6 mb-6">
+                <h3 class="font-thai-serif text-xl font-extrabold text-rose-900 text-center mb-1">เฉลยคำตอบที่ถูกต้อง</h3>
+                <p id="reveal-correct-text" class="text-center text-emerald-700 font-extrabold text-xl mb-4"></p>
+                
+                <!-- กราฟแท่งแสดงจำนวนคนตอบ -->
+                <div id="reveal-bars" class="grid grid-cols-4 gap-3 sm:gap-6 items-end h-36 px-2 sm:px-10 mb-2"></div>
+            </div>
+
+            <!-- กระดานอันดับสูงสุด 5 อันดับแรก -->
+            <div class="bg-[#0f1326]/80 backdrop-blur-md border-2 border-amber-400/50 rounded-3xl p-6 shadow-2xl mb-6">
+                <h3 class="font-thai-serif text-2xl font-extrabold text-center text-amber-300 mb-4">🏆 ทำเนียบผู้คะแนนสูงสุด</h3>
+                <div id="host-leaderboard-list" class="space-y-2.5 max-w-xl mx-auto"></div>
+            </div>
+
+            <div class="text-center">
+                <button id="btn-next-question" onclick="hostNextStep()" class="btn-3d btn-jade font-extrabold text-xl py-3.5 px-10 rounded-2xl">
+                    ข้อต่อไป →
+                </button>
+            </div>
+        </div>
+
+        <!-- 6. หน้าล็อบบี้ผู้เล่น (Player Lobby) -->
+        <div id="screen-player-lobby" class="hidden w-full max-w-md mx-auto text-center animate-pop">
+            <div class="bg-[#0f1326]/80 backdrop-blur-md border-2 border-amber-400/60 rounded-3xl p-8 shadow-2xl">
+                <div id="player-lobby-avatar" class="text-6xl mb-3 animate-float">🪷</div>
+                <h2 class="font-thai-serif text-3xl font-extrabold text-amber-300 mb-2">เข้าร่วมสำเร็จ!</h2>
+                <p id="player-lobby-name" class="text-2xl font-bold text-white mb-6">ชื่อผู้เล่น</p>
+                <div class="bg-amber-950/70 border border-amber-400/30 rounded-2xl px-5 py-3.5 inline-flex items-center gap-3">
+                    <div class="w-3.5 h-3.5 bg-emerald-400 rounded-full animate-ping"></div>
+                    <span class="font-semibold text-amber-100">รอเจ้าภาพกดเริ่มเกมสักครู่...</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 7. หน้าตอบคำถามผู้เล่น (Player Question) -->
+        <div id="screen-player-question" class="hidden w-full max-w-xl mx-auto animate-pop">
+            <div class="flex items-center justify-between mb-3 px-1">
+                <span id="player-q-progress" class="bg-amber-950/80 border border-amber-400/40 px-3 py-1 rounded-full font-bold text-sm text-amber-100">ข้อ 1 / 5</span>
+                <div id="player-timer" class="bg-gradient-to-br from-amber-300 to-amber-500 text-rose-950 font-extrabold text-xl w-11 h-11 rounded-full flex items-center justify-center shadow-md border-2 border-amber-100">
+                    15
+                </div>
+            </div>
+
+            <!-- แสดงคำถามบนมือถือด้วยเพื่อให้เพื่อนที่นั่งไกลจออ่านได้ชัด -->
+            <div class="card-siam text-rose-950 rounded-2xl p-4 text-center mb-4">
+                <p id="player-q-text" class="font-thai-serif text-lg sm:text-xl font-bold leading-relaxed">กำลังโหลดคำถาม...</p>
+            </div>
+
+            <!-- สถานะหลังกดตอบ -->
+            <div id="player-answered-wait" class="hidden bg-[#0f1326]/80 backdrop-blur-md rounded-3xl p-10 text-center border-2 border-amber-400/50">
+                <div class="text-5xl mb-3 animate-bounce">⏳</div>
+                <h3 class="font-thai-serif text-2xl font-extrabold text-amber-200 mb-1">ส่งคำตอบแล้ว!</h3>
+                <p class="text-amber-100/80">ลุ้นกันว่าเพื่อนๆ ในห้องจะตอบว่าอะไร...</p>
+            </div>
+
+            <!-- ปุ่มกดเลือกคำตอบ 4 สีไทยๆ -->
+            <div id="player-options-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+        </div>
+
+        <!-- 8. หน้าผลลัพธ์ผู้เล่น (Player Feedback) -->
+        <div id="screen-player-feedback" class="hidden w-full max-w-md mx-auto text-center animate-pop">
+            <div id="feedback-card" class="rounded-3xl p-8 shadow-2xl border-4 border-amber-200/70">
+                <div id="feedback-emoji" class="text-7xl mb-3">🎉</div>
+                <h2 id="feedback-title" class="font-thai-serif text-3xl font-extrabold mb-2">ตอบถูกต้อง!</h2>
+                <div id="feedback-streak-badge" class="hidden inline-flex items-center gap-1.5 bg-amber-400 text-rose-950 font-extrabold text-sm px-3.5 py-1 rounded-full mb-3 shadow">
+                    <span>🔥</span>
+                    <span id="feedback-streak-text">ตอบถูกติดกัน 2 ข้อ!</span>
+                </div>
+                <p id="feedback-points" class="text-2xl font-bold text-amber-200 mb-4">+850 คะแนน</p>
+                <div class="bg-black/30 rounded-2xl p-4 mt-2 border border-white/15">
+                    <p class="text-sm text-amber-100/80">คะแนนสะสมของคุณ</p>
+                    <p id="feedback-total-score" class="text-3xl font-extrabold text-white">0</p>
+                    <p id="feedback-rank" class="text-sm font-bold text-amber-300 mt-1">อันดับที่ -</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 9. หน้าแท่นผู้ชนะ (Podium) -->
+        <div id="screen-podium" class="hidden w-full max-w-3xl mx-auto text-center animate-pop">
+            <h2 class="font-thai-serif text-4xl sm:text-5xl font-extrabold text-amber-300 drop-shadow-lg mb-2">🎊 จบการประลอง 🎊</h2>
+            <p class="text-amber-100/85 mb-8 text-lg">ขอแสดงความยินดีกับยอดนักตอบคำถามทุกท่าน</p>
+
+            <!-- แท่นรางวัล 1 - 2 - 3 -->
+            <div id="podium-container" class="flex items-end justify-center gap-3 sm:gap-5 mb-8 px-2 min-h-[220px]"></div>
+
+            <!-- สรุปผลส่วนตัวสำหรับผู้เล่น -->
+            <div id="podium-player-summary" class="hidden bg-[#0f1326]/80 backdrop-blur-md rounded-2xl p-4 mb-6 max-w-sm mx-auto border-2 border-amber-400/50">
+                <p class="text-sm text-amber-200">ผลคะแนนของคุณ</p>
+                <p id="podium-my-rank" class="font-thai-serif text-2xl font-extrabold text-amber-300">อันดับที่ -</p>
+                <p id="podium-my-score" class="text-lg font-bold text-white">0 คะแนน</p>
+            </div>
+
+            <!-- ปุ่มควบคุมสำหรับเจ้าภาพ -->
+            <div id="podium-host-controls" class="hidden flex flex-wrap justify-center gap-4">
+                <button onclick="hostPlayAgain()" class="btn-3d btn-jade font-extrabold text-xl py-3.5 px-8 rounded-2xl">
+                    🔄 เล่นใหม่อีกครั้ง
+                </button>
+                <button onclick="goHomeConfirm()" class="btn-3d bg-amber-900/70 hover:bg-amber-800/80 border border-amber-400/50 text-amber-100 font-bold text-xl py-3.5 px-8 rounded-2xl">
+                    🏠 กลับหน้าแรก
+                </button>
+            </div>
+            <!-- ปุ่มควบคุมสำหรับผู้เล่น -->
+            <div id="podium-player-controls" class="hidden">
+                <button onclick="goHomeConfirm()" class="btn-3d bg-amber-900/70 hover:bg-amber-800/80 border border-amber-400/50 text-amber-100 font-bold text-lg py-3 px-8 rounded-2xl">
+                    🏠 ออกจากห้อง
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- หน้าต่างยืนยันการออกจากห้อง -->
+    <div id="confirm-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="card-siam text-slate-900 rounded-3xl p-6 max-w-sm w-full text-center animate-pop">
+            <h3 class="font-thai-serif text-xl font-extrabold text-rose-900 mb-2">ต้องการกลับหน้าแรก?</h3>
+            <p class="text-slate-700 mb-6">คุณต้องการออกจากห้องเกมปัจจุบันใช่ไหมครับ?</p>
+            <div class="flex gap-3">
+                <button onclick="closeConfirmModal()" class="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-2.5 rounded-xl transition">ยกเลิก</button>
+                <button onclick="forceGoHome()" class="flex-1 btn-crimson font-bold py-2.5 rounded-xl transition">ออกจากห้อง</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- Firebase Setup (Strict Rules) ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'siamquiz-default';
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // --- Constants: โทนสีไทยโมเดิร์น + รูปทรงเรขาคณิตสไตล์ Kahoot (▲ ◆ ● ■) ---
+        const AVATARS = ['🪷','🐘','🐯','🦚','👑','🎯','🌺','💎','🏮','⭐','🦋','🦁','🐼','🐱','🐶','🐸'];
+        const OPTION_STYLES = [
+            { bg: 'bg-[#e21b3c] hover:bg-[#f02d4e] border-b-4 border-[#9f1239]', bar: 'bg-[#e21b3c]', icon: '▲', name: 'สามเหลี่ยมแดง' },
+            { bg: 'bg-[#1368ce] hover:bg-[#257ae0] border-b-4 border-[#0e4a94]', bar: 'bg-[#1368ce]', icon: '◆', name: 'ข้าวหลามตัดน้ำเงิน' },
+            { bg: 'bg-[#d89e00] hover:bg-[#ebb110] text-white border-b-4 border-[#9a7000]', bar: 'bg-[#d89e00]', icon: '●', name: 'วงกลมเหลือง' },
+            { bg: 'bg-[#26890c] hover:bg-[#31a313] border-b-4 border-[#195c07]', bar: 'bg-[#26890c]', icon: '■', name: 'สี่เหลี่ยมเขียว' }
+        ];
+
+        const DEFAULT_QUESTIONS = [
+            {
+                q: "ประเทศไทยมีทั้งหมดกี่จังหวัด (นับรวมกรุงเทพมหานคร)?",
+                options: ["75 จังหวัด", "76 จังหวัด", "77 จังหวัด", "78 จังหวัด"],
+                correct: 2,
+                time: 15
+            },
+            {
+                q: "ดอกไม้ประจำชาติของประเทศไทยคือดอกอะไร?",
+                options: ["ดอกบัวหลวง", "ดอกราชพฤกษ์ (คูน)", "ดอกมะลิ", "ดอกจำปา"],
+                correct: 1,
+                time: 15
+            },
+            {
+                q: "อะไรเอ่ย... ยิ่งตัดยิ่งยาว?",
+                options: ["เส้นผม", "เล็บมือ", "ถนน", "กางเกง"],
+                correct: 2,
+                time: 15
+            },
+            {
+                q: "จังหวัดใดที่มีพื้นที่มากที่สุดในประเทศไทย?",
+                options: ["เชียงใหม่", "นครราชสีมา", "กาญจนบุรี", "ตาก"],
+                correct: 1,
+                time: 15
+            },
+            {
+                q: "สีของตัวเลือก 'ง' (ปุ่มเขียวหยก) มีความหมายมงคลอย่างไรในวัฒนธรรมไทย?",
+                options: ["ความอุดมสมบูรณ์ ร่มเย็น", "ความโศกเศร้า", "ความมืดมิด", "ความร้อนแรง"],
+                correct: 0,
+                time: 15
+            }
+        ];
+
+        // --- App State ---
+        let currentUser = null;
+        let myRole = null; // 'host' | 'player'
+        let currentRoomCode = null;
+        let myPlayerId = null;
+        let localQuestions = JSON.parse(JSON.stringify(DEFAULT_QUESTIONS));
+        let roomData = null;
+        let playersList = [];
+        let unsubRoom = null;
+        let unsubPlayers = null;
+        let timerInterval = null;
+        let soundEnabled = true;
+        let lastRevealedIndex = -1;
+        let isSubmittingAnswer = false;
+        let isAutoRevealing = false;
+        let countdownTimer = null;
+        let confettiActive = false;
+        let confettiReq = null;
+
+        // --- Utility: ป้องกัน XSS เมื่อแสดงชื่อหรือคำถาม ---
+        function escapeHtml(str) {
+            if (typeof str !== 'string') return '';
+            return str
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        // --- Sound Effects (Tone.js) ---
+        let synth = null;
+        function ensureAudio() {
+            if (!soundEnabled) return false;
+            try {
+                if (typeof Tone === 'undefined') return false;
+                if (Tone.context.state !== 'running') Tone.start();
+                if (!synth) synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                return true;
+            } catch (e) { return false; }
+        }
+        function playSound(type) {
+            if (!ensureAudio()) return;
+            const now = Tone.now();
+            try {
+                if (type === 'click') synth.triggerAttackRelease("D5", "0.08", now);
+                if (type === 'correct') {
+                    // Pentatonic chime (กลิ่นอายดนตรีไทย)
+                    synth.triggerAttackRelease("C5", "0.1", now);
+                    synth.triggerAttackRelease("D5", "0.1", now + 0.08);
+                    synth.triggerAttackRelease("G5", "0.22", now + 0.16);
+                }
+                if (type === 'wrong') {
+                    synth.triggerAttackRelease("D3", "0.15", now);
+                    synth.triggerAttackRelease("C3", "0.25", now + 0.12);
+                }
+                if (type === 'tick') synth.triggerAttackRelease("A4", "0.03", now);
+                if (type === 'fanfare') {
+                    synth.triggerAttackRelease("C4", "0.12", now);
+                    synth.triggerAttackRelease("D4", "0.12", now + 0.1);
+                    synth.triggerAttackRelease("E4", "0.12", now + 0.2);
+                    synth.triggerAttackRelease("G4", "0.14", now + 0.3);
+                    synth.triggerAttackRelease("C5", "0.45", now + 0.42);
+                }
+            } catch (e) {}
+        }
+
+        window.toggleSound = function() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+            const txt = document.getElementById('sound-text');
+            if (txt) txt.textContent = soundEnabled ? 'เสียงเปิด' : 'เสียงปิด';
+        };
+
+        // --- Toast Notifications ---
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                info: 'bg-indigo-900 border-amber-400 text-amber-50',
+                success: 'bg-emerald-700 border-emerald-300 text-white',
+                error: 'bg-rose-700 border-rose-300 text-white',
+                warn: 'bg-amber-500 border-amber-200 text-rose-950'
+            };
+            const el = document.createElement('div');
+            el.className = `${colors[type] || colors.info} font-bold px-4 py-3 rounded-2xl shadow-xl border-2 text-center animate-pop pointer-events-auto text-sm sm:text-base`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transition = 'opacity 0.3s';
+                setTimeout(() => el.remove(), 300);
+            }, 2800);
+        }
+
+        // --- Screen Management ---
+        function showScreen(id) {
+            const screens = [
+                'screen-loading', 'screen-home', 'screen-host-setup',
+                'screen-host-lobby', 'screen-host-question', 'screen-countdown', 'screen-host-leaderboard',
+                'screen-player-lobby', 'screen-player-question', 'screen-player-feedback',
+                'screen-podium'
+            ];
+            screens.forEach(s => {
+                const el = document.getElementById(s);
+                if (el) el.classList.add('hidden');
+            });
+            const target = document.getElementById(id);
+            if (target) target.classList.remove('hidden');
+
+            const badge = document.getElementById('header-room-badge');
+            if (currentRoomCode && id !== 'screen-home' && id !== 'screen-host-setup') {
+                badge.classList.remove('hidden');
+                document.getElementById('header-room-code').textContent = currentRoomCode;
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+        window.showScreen = showScreen;
+
+        // --- Auth Init ---
+        async function initApp() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                currentUser = auth.currentUser;
+                showScreen('screen-home');
+            } catch (err) {
+                console.error("Auth error:", err);
+                showToast("เชื่อมต่อระบบไม่สำเร็จ กรุณารีเฟรชหน้าเว็บ", "error");
+            }
+        }
+
+        // --- Host Setup / Question Editor ---
+        window.openHostSetup = function() {
+            playSound('click');
+            renderQuestionEditor();
+            showScreen('screen-host-setup');
+        };
+
+        function renderQuestionEditor() {
+            const list = document.getElementById('editor-questions-list');
+            list.innerHTML = '';
+            localQuestions.forEach((item, idx) => {
+                const card = document.createElement('div');
+                card.className = "bg-white border-2 border-amber-200 rounded-2xl p-4 shadow-sm";
+                card.innerHTML = `
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="font-thai-serif font-extrabold text-rose-900">ข้อที่ ${idx + 1}</span>
+                        ${localQuestions.length > 1 ? `<button onclick="removeQuestion(${idx})" class="text-rose-600 hover:text-rose-800 text-xs sm:text-sm font-bold bg-rose-50 px-2.5 py-1 rounded-lg">🗑️ ลบข้อนี้</button>` : ''}
+                    </div>
+                    <input type="text" value="${escapeHtml(item.q)}" onchange="updateQText(${idx}, this.value)"
+                        placeholder="พิมพ์คำถามที่นี่..." class="w-full p-2.5 rounded-xl border-2 border-amber-200 font-bold mb-3 focus:border-rose-600 focus:outline-none text-slate-800">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        ${item.options.map((opt, oIdx) => `
+                            <div class="flex items-center gap-2 bg-amber-50/50 p-1.5 rounded-xl border-2 ${item.correct === oIdx ? 'border-emerald-500 bg-emerald-50' : 'border-amber-100'}">
+                                <button onclick="setCorrectOption(${idx}, ${oIdx})" title="คลิกเพื่อตั้งเป็นคำตอบที่ถูก"
+                                    class="w-8 h-8 rounded-lg flex items-center justify-center text-white text-sm font-bold shrink-0 transition ${item.correct === oIdx ? 'bg-emerald-600 shadow' : 'bg-slate-400 hover:bg-slate-500'}">
+                                    ${item.correct === oIdx ? '✓' : OPTION_STYLES[oIdx].icon}
+                                </button>
+                                <input type="text" value="${escapeHtml(opt)}" onchange="updateQOpt(${idx}, ${oIdx}, this.value)"
+                                    placeholder="ตัวเลือก ${OPTION_STYLES[oIdx].icon}" class="w-full text-sm font-semibold bg-transparent focus:outline-none text-slate-800">
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        window.updateQText = (idx, val) => { localQuestions[idx].q = val.trim() || `คำถามข้อที่ ${idx+1}`; };
+        window.updateQOpt = (idx, oIdx, val) => { localQuestions[idx].options[oIdx] = val.trim() || `ตัวเลือก ${OPTION_STYLES[oIdx].icon}`; };
+        window.setCorrectOption = (idx, oIdx) => { localQuestions[idx].correct = oIdx; renderQuestionEditor(); };
+        window.removeQuestion = (idx) => { localQuestions.splice(idx, 1); renderQuestionEditor(); };
+        window.addNewQuestionField = () => {
+            localQuestions.push({
+                q: "คำถามใหม่...",
+                options: ["ตัวเลือก ก", "ตัวเลือก ข", "ตัวเลือก ค", "ตัวเลือก ง"],
+                correct: 0,
+                time: 15
+            });
+            renderQuestionEditor();
+            const list = document.getElementById('editor-questions-list');
+            list.scrollTop = list.scrollHeight;
+        };
+
+        // --- Create Room (Host) ---
+        window.createRoomAsHost = async function() {
+            if (!currentUser) return;
+            playSound('click');
+            const btn = document.getElementById('btn-create-room');
+            btn.disabled = true;
+
+            try {
+                // สุ่มรหัสห้อง 4 หลักที่ไม่ซ้ำกับห้องที่มีอยู่ (ลองได้สูงสุด 5 ครั้ง)
+                let roomCode = '';
+                for (let attempt = 0; attempt < 5; attempt++) {
+                    const candidate = Math.floor(1000 + Math.random() * 9000).toString();
+                    const checkSnap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'rooms', candidate));
+                    if (!checkSnap.exists()) {
+                        roomCode = candidate;
+                        break;
+                    }
+                }
+                if (!roomCode) roomCode = Math.floor(1000 + Math.random() * 9000).toString();
+
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', roomCode);
+                await setDoc(roomRef, {
+                    roomCode: roomCode,
+                    hostUid: currentUser.uid,
+                    status: 'lobby',
+                    currentQIndex: 0,
+                    qStartTime: 0,
+                    questions: localQuestions,
+                    createdAt: Date.now()
+                });
+
+                currentRoomCode = roomCode;
+                myRole = 'host';
+                document.getElementById('host-lobby-code').textContent = roomCode;
+                subscribeToRoom(roomCode);
+                showScreen('screen-host-lobby');
+                showToast(`เปิดห้อง ${roomCode} เรียบร้อยแล้ว!`, 'success');
+            } catch (err) {
+                console.error("Create room error:", err);
+                showToast("สร้างห้องไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", "error");
+            } finally {
+                btn.disabled = false;
+            }
+        };
+
+        // --- Join Room (Player) ---
+        window.joinRoom = async function() {
+            if (!currentUser) return;
+            playSound('click');
+            const code = document.getElementById('input-room-code').value.trim();
+            const name = document.getElementById('input-player-name').value.trim();
+
+            if (code.length !== 4) { showToast("กรุณาใส่รหัสห้องให้ครบ 4 หลัก", "warn"); return; }
+            if (!name) { showToast("กรุณาใส่ชื่อเล่นของคุณก่อนเข้าเล่น", "warn"); return; }
+
+            const btn = document.getElementById('btn-join');
+            btn.disabled = true;
+
+            try {
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+                const snap = await getDoc(roomRef);
+                if (!snap.exists()) {
+                    showToast("ไม่พบห้องนี้! กรุณาตรวจสอบรหัสอีกครั้ง", "error");
+                    btn.disabled = false;
+                    return;
+                }
+
+                const avatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
+                myPlayerId = `${code}_${currentUser.uid}`;
+                currentRoomCode = code;
+                myRole = 'player';
+
+                const playerRef = doc(db, 'artifacts', appId, 'public', 'data', 'players', myPlayerId);
+                await setDoc(playerRef, {
+                    id: myPlayerId,
+                    uid: currentUser.uid,
+                    roomCode: code,
+                    name: name,
+                    avatar: avatar,
+                    score: 0,
+                    streak: 0,
+                    lastAnswerIndex: -1,
+                    lastAnswerQIndex: -1,
+                    lastPointsEarned: 0,
+                    joinedAt: Date.now()
+                });
+
+                document.getElementById('player-lobby-avatar').textContent = avatar;
+                document.getElementById('player-lobby-name').textContent = name;
+                subscribeToRoom(code);
+                showScreen('screen-player-lobby');
+                showToast("เข้าร่วมห้องสำเร็จ!", "success");
+            } catch (err) {
+                console.error("Join room error:", err);
+                showToast("เกิดข้อผิดพลาดในการเข้าห้อง", "error");
+            } finally {
+                btn.disabled = false;
+            }
+        };
+
+        // --- Real-time Subscriptions (No complex queries) ---
+        function subscribeToRoom(roomCode) {
+            if (unsubRoom) unsubRoom();
+            if (unsubPlayers) unsubPlayers();
+
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', roomCode);
+            unsubRoom = onSnapshot(roomRef, (snap) => {
+                if (!snap.exists()) {
+                    showToast("ห้องนี้ถูกปิดลงแล้ว", "warn");
+                    forceGoHome();
+                    return;
+                }
+                const nextData = snap.data();
+                const stateChanged = !roomData ||
+                    roomData.status !== nextData.status ||
+                    roomData.currentQIndex !== nextData.currentQIndex ||
+                    roomData.qStartTime !== nextData.qStartTime;
+
+                roomData = nextData;
+                if (stateChanged) {
+                    handleStateUpdate();
+                }
+            }, (err) => {
+                console.error("Room snapshot error:", err);
+            });
+
+            const playersCol = collection(db, 'artifacts', appId, 'public', 'data', 'players');
+            unsubPlayers = onSnapshot(playersCol, (snap) => {
+                const all = [];
+                snap.forEach(d => {
+                    const data = d.data();
+                    if (data.roomCode === roomCode) all.push(data);
+                });
+                playersList = all.sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
+                updatePlayersUI();
+            }, (err) => {
+                console.error("Players snapshot error:", err);
+            });
+        }
+
+        // --- State Machine ---
+        function handleStateUpdate() {
+            if (!roomData) return;
+            clearInterval(timerInterval);
+            clearInterval(countdownTimer);
+            stopConfetti();
+            isSubmittingAnswer = false;
+            isAutoRevealing = false;
+
+            const q = roomData.questions[roomData.currentQIndex];
+
+            if (myRole === 'host') {
+                if (roomData.status === 'lobby') {
+                    showScreen('screen-host-lobby');
+                } else if (roomData.status === 'question' && q) {
+                    runCountdown(roomData.currentQIndex + 1, () => {
+                        renderHostQuestion(q);
+                        showScreen('screen-host-question');
+                        startSyncedTimer(q.time || 15, roomData.qStartTime, 'host-timer', () => hostRevealAnswer());
+                    });
+                } else if (roomData.status === 'leaderboard' && q) {
+                    renderHostLeaderboard(q);
+                    showScreen('screen-host-leaderboard');
+                    playSound('fanfare');
+                } else if (roomData.status === 'podium') {
+                    renderPodium();
+                    showScreen('screen-podium');
+                    startConfetti();
+                    playSound('fanfare');
+                }
+            } else {
+                if (roomData.status === 'lobby') {
+                    showScreen('screen-player-lobby');
+                } else if (roomData.status === 'question' && q) {
+                    runCountdown(roomData.currentQIndex + 1, () => {
+                        renderPlayerQuestion(q);
+                        showScreen('screen-player-question');
+                        startSyncedTimer(q.time || 15, roomData.qStartTime, 'player-timer');
+                    });
+                } else if (roomData.status === 'leaderboard' && q) {
+                    renderPlayerFeedback(q);
+                    showScreen('screen-player-feedback');
+                } else if (roomData.status === 'podium') {
+                    renderPodium();
+                    showScreen('screen-podium');
+                    startConfetti();
+                    playSound('fanfare');
+                }
+            }
+        }
+
+        // --- Kahoot-style 3-2-1 Countdown ---
+        function runCountdown(qNumber, onDone) {
+            clearInterval(countdownTimer);
+            const label = document.getElementById('countdown-label');
+            const numEl = document.getElementById('countdown-number');
+            if (label) label.textContent = `ข้อที่ ${qNumber} เตรียมตัว!`;
+            showScreen('screen-countdown');
+
+            let count = 3;
+            const update = () => {
+                if (numEl) {
+                    numEl.textContent = count;
+                    numEl.classList.remove('animate-count');
+                    void numEl.offsetWidth; // trigger reflow
+                    numEl.classList.add('animate-count');
+                }
+                playSound('tick');
+            };
+            update();
+
+            countdownTimer = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    update();
+                } else {
+                    clearInterval(countdownTimer);
+                    if (onDone) onDone();
+                }
+            }, 650);
+        }
+
+        function updatePlayersUI() {
+            if (!roomData) return;
+            if (myRole === 'host') {
+                document.getElementById('host-player-count').textContent = playersList.length;
+                document.getElementById('host-total-players').textContent = playersList.length;
+
+                if (roomData.status === 'lobby') {
+                    const grid = document.getElementById('host-players-grid');
+                    if (playersList.length === 0) {
+                        grid.innerHTML = `<p class="text-amber-200/80 text-lg animate-pulse">กำลังรอเพื่อนๆ เข้ามาในห้อง...</p>`;
+                    } else {
+                        grid.innerHTML = playersList.map(p => `
+                            <div class="bg-[#0f1326]/70 border-2 border-amber-400/50 px-4 py-2 rounded-2xl font-bold text-lg flex items-center gap-2 animate-pop shadow-lg text-amber-50">
+                                <span>${escapeHtml(p.avatar || '🪷')}</span>
+                                <span>${escapeHtml(p.name)}</span>
+                            </div>
+                        `).join('');
+                    }
+                }
+
+                if (roomData.status === 'question') {
+                    const answered = playersList.filter(p => p.lastAnswerQIndex === roomData.currentQIndex).length;
+                    document.getElementById('host-answered-count').textContent = answered;
+                    if (playersList.length > 0 && answered === playersList.length && !isAutoRevealing) {
+                        isAutoRevealing = true;
+                        setTimeout(() => {
+                            if (roomData && roomData.status === 'question') hostRevealAnswer();
+                        }, 700);
+                    }
+                }
+            }
+        }
+
+        // --- Host Game Actions ---
+        window.hostStartGame = async function() {
+            if (!currentUser || !currentRoomCode) return;
+            if (playersList.length === 0) {
+                showToast("ยังไม่มีผู้เล่นในห้องเลย รอเพื่อนเข้ามาก่อนนะ!", "warn");
+                return;
+            }
+            playSound('click');
+            try {
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+                await updateDoc(roomRef, {
+                    status: 'question',
+                    currentQIndex: 0,
+                    qStartTime: Date.now()
+                });
+            } catch (err) {
+                console.error("Start game error:", err);
+                showToast("เริ่มเกมไม่สำเร็จ", "error");
+            }
+        };
+
+        window.hostRevealAnswer = async function() {
+            if (!currentUser || !currentRoomCode || roomData?.status !== 'question') return;
+            clearInterval(timerInterval);
+            try {
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+                await updateDoc(roomRef, { status: 'leaderboard' });
+            } catch (err) {
+                console.error("Reveal error:", err);
+            }
+        };
+
+        window.hostNextStep = async function() {
+            if (!currentUser || !currentRoomCode) return;
+            playSound('click');
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            const nextIdx = roomData.currentQIndex + 1;
+            try {
+                if (nextIdx >= roomData.questions.length) {
+                    await updateDoc(roomRef, { status: 'podium' });
+                } else {
+                    await updateDoc(roomRef, {
+                        status: 'question',
+                        currentQIndex: nextIdx,
+                        qStartTime: Date.now()
+                    });
+                }
+            } catch (err) {
+                console.error("Next step error:", err);
+                showToast("ไปข้อต่อไปไม่สำเร็จ", "error");
+            }
+        };
+
+        window.hostPlayAgain = async function() {
+            if (!currentUser || !currentRoomCode) return;
+            playSound('click');
+            try {
+                for (const p of playersList) {
+                    const pRef = doc(db, 'artifacts', appId, 'public', 'data', 'players', p.id);
+                    await updateDoc(pRef, { score: 0, streak: 0, lastAnswerIndex: -1, lastAnswerQIndex: -1, lastPointsEarned: 0 });
+                }
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+                await updateDoc(roomRef, { status: 'lobby', currentQIndex: 0, qStartTime: 0 });
+            } catch (err) {
+                console.error("Play again error:", err);
+                showToast("รีเซ็ตเกมไม่สำเร็จ", "error");
+            }
+        };
+
+        // --- Renderers ---
+        function renderHostQuestion(q) {
+            document.getElementById('host-q-progress').textContent = `ข้อ ${roomData.currentQIndex + 1} / ${roomData.questions.length}`;
+            document.getElementById('host-q-text').textContent = q.q;
+            document.getElementById('host-answered-count').textContent = playersList.filter(p => p.lastAnswerQIndex === roomData.currentQIndex).length;
+            document.getElementById('host-total-players').textContent = playersList.length;
+
+            const grid = document.getElementById('host-options-grid');
+            grid.innerHTML = q.options.map((opt, idx) => `
+                <div class="${OPTION_STYLES[idx].bg} rounded-2xl p-5 flex items-center gap-4 shadow-xl text-white">
+                    <span class="k-shape w-12 h-12 rounded-xl bg-black/15 shrink-0">${OPTION_STYLES[idx].icon}</span>
+                    <span class="text-xl sm:text-2xl font-bold leading-snug">${escapeHtml(opt)}</span>
+                </div>
+            `).join('');
+        }
+
+        function renderHostLeaderboard(q) {
+            document.getElementById('reveal-correct-text').textContent = `ข้อ ${OPTION_STYLES[q.correct].icon} • ${q.options[q.correct]}`;
+
+            const counts = [0, 0, 0, 0];
+            playersList.forEach(p => {
+                if (p.lastAnswerQIndex === roomData.currentQIndex && p.lastAnswerIndex >= 0 && p.lastAnswerIndex < 4) {
+                    counts[p.lastAnswerIndex]++;
+                }
+            });
+            const maxC = Math.max(1, ...counts);
+            const bars = document.getElementById('reveal-bars');
+            bars.innerHTML = counts.map((c, idx) => {
+                const hPct = Math.max(14, Math.round((c / maxC) * 100));
+                const isRight = idx === q.correct;
+                return `
+                    <div class="flex flex-col items-center justify-end h-full">
+                        <span class="font-extrabold text-sm text-slate-800 mb-1">${c} คน ${isRight ? '✅' : ''}</span>
+                        <div class="${OPTION_STYLES[idx].bar} w-full rounded-t-xl transition-all duration-500 flex items-start justify-center pt-1 text-white font-bold text-xs ${isRight ? 'ring-4 ring-emerald-400 shadow-lg' : 'opacity-55'}" style="height: ${hPct}%">
+                            ${OPTION_STYLES[idx].icon}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            const list = document.getElementById('host-leaderboard-list');
+            list.innerHTML = playersList.slice(0, 5).map((p, idx) => `
+                <div class="flex items-center justify-between bg-amber-500/10 px-4 py-3 rounded-2xl border border-amber-400/30">
+                    <div class="flex items-center gap-3">
+                        <span class="font-extrabold text-xl w-8 text-center ${idx === 0 ? 'text-amber-300' : 'text-amber-100'}">${idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx+1}`}</span>
+                        <span class="text-2xl">${escapeHtml(p.avatar || '🪷')}</span>
+                        <span class="font-bold text-lg text-white">${escapeHtml(p.name)}</span>
+                        ${(p.streak || 0) >= 2 ? `<span class="text-xs font-extrabold bg-amber-400 text-rose-950 px-2 py-0.5 rounded-full">🔥 ${p.streak}</span>` : ''}
+                    </div>
+                    <span class="font-extrabold text-xl text-amber-300">${(p.score || 0).toLocaleString()}</span>
+                </div>
+            `).join('');
+
+            const nextBtn = document.getElementById('btn-next-question');
+            nextBtn.textContent = (roomData.currentQIndex + 1 >= roomData.questions.length) ? "🏆 ชมแท่นผู้ชนะ!" : "ข้อต่อไป →";
+        }
+
+        function renderPlayerQuestion(q) {
+            document.getElementById('player-q-progress').textContent = `ข้อ ${roomData.currentQIndex + 1} / ${roomData.questions.length}`;
+            document.getElementById('player-q-text').textContent = q.q;
+
+            const me = playersList.find(p => p.id === myPlayerId);
+            const alreadyAnswered = me && me.lastAnswerQIndex === roomData.currentQIndex;
+
+            const grid = document.getElementById('player-options-grid');
+            const waitBox = document.getElementById('player-answered-wait');
+
+            if (alreadyAnswered) {
+                grid.classList.add('hidden');
+                waitBox.classList.remove('hidden');
+            } else {
+                waitBox.classList.add('hidden');
+                grid.classList.remove('hidden');
+                grid.innerHTML = q.options.map((opt, idx) => `
+                    <button onclick="submitAnswer(${idx})"
+                        class="k-btn ${OPTION_STYLES[idx].bg} rounded-2xl p-5 min-h-[116px] sm:min-h-[144px] flex flex-col items-center justify-center gap-2 text-center shadow-xl text-white">
+                        <span class="k-shape text-4xl">${OPTION_STYLES[idx].icon}</span>
+                        <span class="text-lg font-bold leading-tight">${escapeHtml(opt)}</span>
+                    </button>
+                `).join('');
+            }
+        }
+
+        window.submitAnswer = async function(optIndex) {
+            if (!currentUser || !myPlayerId || !roomData || roomData.status !== 'question' || isSubmittingAnswer) return;
+            isSubmittingAnswer = true;
+            playSound('click');
+
+            const q = roomData.questions[roomData.currentQIndex];
+            const isCorrect = (optIndex === q.correct);
+            const totalTime = q.time || 15;
+            const startMs = (roomData.qStartTime || Date.now()) + 1950; // หักช่วงนับถอยหลัง 3-2-1
+            const elapsedSec = Math.max(0, (Date.now() - startMs) / 1000);
+            const ratio = Math.max(0, Math.min(1, 1 - (elapsedSec / totalTime)));
+
+            const me = playersList.find(p => p.id === myPlayerId);
+            const newStreak = isCorrect ? ((me?.streak || 0) + 1) : 0;
+            const streakBonus = isCorrect ? Math.min(500, Math.max(0, (newStreak - 1) * 100)) : 0;
+            const points = isCorrect ? (Math.round(500 + (500 * ratio)) + streakBonus) : 0;
+            const newScore = (me ? me.score : 0) + points;
+
+            document.getElementById('player-options-grid').classList.add('hidden');
+            document.getElementById('player-answered-wait').classList.remove('hidden');
+
+            try {
+                const pRef = doc(db, 'artifacts', appId, 'public', 'data', 'players', myPlayerId);
+                await updateDoc(pRef, {
+                    score: newScore,
+                    streak: newStreak,
+                    lastAnswerIndex: optIndex,
+                    lastAnswerQIndex: roomData.currentQIndex,
+                    lastPointsEarned: points
+                });
+            } catch (err) {
+                console.error("Submit answer error:", err);
+                showToast("ส่งคำตอบไม่สำเร็จ ลองกดใหม่อีกครั้ง", "error");
+                isSubmittingAnswer = false;
+                document.getElementById('player-answered-wait').classList.add('hidden');
+                document.getElementById('player-options-grid').classList.remove('hidden');
+            }
+        };
+
+        function renderPlayerFeedback(q) {
+            const me = playersList.find(p => p.id === myPlayerId);
+            const rank = playersList.findIndex(p => p.id === myPlayerId) + 1;
+            const card = document.getElementById('feedback-card');
+            const streakBadge = document.getElementById('feedback-streak-badge');
+            const streakText = document.getElementById('feedback-streak-text');
+
+            if (me && me.lastAnswerQIndex === roomData.currentQIndex && me.lastAnswerIndex === q.correct) {
+                card.className = "bg-gradient-to-br from-emerald-600 to-teal-800 rounded-3xl p-8 shadow-2xl border-4 border-amber-300";
+                document.getElementById('feedback-emoji').textContent = "🎉";
+                document.getElementById('feedback-title').textContent = "ยอดเยี่ยม! ตอบถูก";
+                document.getElementById('feedback-points').textContent = `+${me.lastPointsEarned} คะแนน`;
+                if ((me.streak || 0) >= 2) {
+                    streakBadge.classList.remove('hidden');
+                    streakText.textContent = `ตอบถูกติดกัน ${me.streak} ข้อ!`;
+                } else {
+                    streakBadge.classList.add('hidden');
+                }
+                if (lastRevealedIndex !== roomData.currentQIndex) playSound('correct');
+            } else {
+                card.className = "bg-gradient-to-br from-rose-700 to-red-900 rounded-3xl p-8 shadow-2xl border-4 border-amber-200/70";
+                document.getElementById('feedback-emoji').textContent = "🙏";
+                document.getElementById('feedback-title').textContent = (me && me.lastAnswerQIndex === roomData.currentQIndex) ? "ยังไม่ถูกนะ" : "หมดเวลาแล้ว!";
+                document.getElementById('feedback-points').textContent = `เฉลย: ${OPTION_STYLES[q.correct].icon} ${q.options[q.correct]}`;
+                streakBadge.classList.add('hidden');
+                if (lastRevealedIndex !== roomData.currentQIndex) playSound('wrong');
+            }
+            lastRevealedIndex = roomData.currentQIndex;
+            document.getElementById('feedback-total-score').textContent = me ? (me.score || 0).toLocaleString() : '0';
+            document.getElementById('feedback-rank').textContent = rank > 0 ? `อันดับที่ ${rank} จาก ${playersList.length} คน` : '';
+        }
+
+        function renderPodium() {
+            const container = document.getElementById('podium-container');
+            const p1 = playersList[0];
+            const p2 = playersList[1];
+            const p3 = playersList[2];
+
+            const buildStep = (p, heightClass, bgClass, medal) => {
+                if (!p) return `<div class="w-24 sm:w-32"></div>`;
+                return `
+                    <div class="flex flex-col items-center w-28 sm:w-36">
+                        <div class="text-4xl mb-1 animate-float">${escapeHtml(p.avatar || '🪷')}</div>
+                        <p class="font-bold text-sm sm:text-base truncate w-full px-1 mb-1 text-amber-50">${escapeHtml(p.name)}</p>
+                        <p class="text-xs sm:text-sm font-bold text-amber-300 mb-2">${(p.score || 0).toLocaleString()}</p>
+                        <div class="${bgClass} ${heightClass} w-full rounded-t-2xl flex items-start justify-center pt-3 shadow-2xl border-t-4 border-amber-200/60">
+                            <span class="text-3xl sm:text-4xl font-extrabold drop-shadow">${medal}</span>
+                        </div>
+                    </div>
+                `;
+            };
+
+            container.innerHTML =
+                buildStep(p2, 'h-28 sm:h-36', 'bg-gradient-to-b from-slate-300 to-slate-500 text-slate-900', '🥈') +
+                buildStep(p1, 'h-40 sm:h-48', 'bg-gradient-to-b from-amber-300 via-amber-500 to-amber-700 text-rose-950', '🥇') +
+                buildStep(p3, 'h-20 sm:h-28', 'bg-gradient-to-b from-amber-700 to-amber-900 text-amber-100', '🥉');
+
+            if (myRole === 'host') {
+                document.getElementById('podium-host-controls').classList.remove('hidden');
+                document.getElementById('podium-player-controls').classList.add('hidden');
+                document.getElementById('podium-player-summary').classList.add('hidden');
+            } else {
+                document.getElementById('podium-host-controls').classList.add('hidden');
+                document.getElementById('podium-player-controls').classList.remove('hidden');
+                document.getElementById('podium-player-summary').classList.remove('hidden');
+                const me = playersList.find(p => p.id === myPlayerId);
+                const rank = playersList.findIndex(p => p.id === myPlayerId) + 1;
+                document.getElementById('podium-my-rank').textContent = `อันดับที่ ${rank}`;
+                document.getElementById('podium-my-score').textContent = `${me ? (me.score || 0).toLocaleString() : 0} คะแนน`;
+            }
+        }
+
+        // --- Synced Timer (อิงเวลาเริ่มข้อจากเซิร์ฟเวอร์) ---
+        function startSyncedTimer(seconds, startTimeMs, elementId, onExpire) {
+            clearInterval(timerInterval);
+            const el = document.getElementById(elementId);
+            const calcLeft = () => {
+                if (!startTimeMs) return seconds;
+                const passed = (Date.now() - startTimeMs) / 1000;
+                return Math.max(0, Math.ceil(seconds - passed));
+            };
+
+            let lastDisplayed = calcLeft();
+            if (el) el.textContent = lastDisplayed;
+
+            timerInterval = setInterval(() => {
+                const left = calcLeft();
+                if (left !== lastDisplayed) {
+                    lastDisplayed = left;
+                    if (el) el.textContent = left;
+                    if (left <= 5 && left > 0) playSound('tick');
+                }
+                if (left <= 0) {
+                    clearInterval(timerInterval);
+                    if (onExpire) onExpire();
+                }
+            }, 250);
+        }
+
+        // --- Clipboard Helper ---
+        window.copyRoomCode = function() {
+            if (!currentRoomCode) return;
+            const temp = document.createElement('textarea');
+            temp.value = currentRoomCode;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            temp.remove();
+            showToast(`คัดลอกรหัสห้อง ${currentRoomCode} เรียบร้อย!`, 'success');
+        };
+
+        // --- Navigation / Reset ---
+        window.goHomeConfirm = function() {
+            if (currentRoomCode) {
+                document.getElementById('confirm-modal').classList.remove('hidden');
+            } else {
+                forceGoHome();
+            }
+        };
+        window.closeConfirmModal = function() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+        };
+        window.forceGoHome = function() {
+            closeConfirmModal();
+            clearInterval(timerInterval);
+            clearInterval(countdownTimer);
+            stopConfetti();
+            if (unsubRoom) { unsubRoom(); unsubRoom = null; }
+            if (unsubPlayers) { unsubPlayers(); unsubPlayers = null; }
+            currentRoomCode = null;
+            myRole = null;
+            roomData = null;
+            playersList = [];
+            lastRevealedIndex = -1;
+            showScreen('screen-home');
+        };
+
+        // --- Confetti Canvas (โทนสีทอง-แดงชาด-หยก) ---
+        function startConfetti() {
+            confettiActive = true;
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            const colors = ['#fbbf24', '#fde68a', '#be123c', '#10b981', '#6366f1'];
+            const pieces = Array.from({ length: 85 }, () => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height - canvas.height,
+                r: Math.random() * 6 + 4,
+                d: Math.random() * 3 + 2,
+                color: colors[Math.floor(Math.random() * colors.length)]
+            }));
+            function draw() {
+                if (!confettiActive) { ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                pieces.forEach(p => {
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(p.x, p.y, p.r, p.r * 1.4);
+                    p.y += p.d;
+                    p.x += Math.sin(p.y * 0.025);
+                    if (p.y > canvas.height) { p.y = -10; p.x = Math.random() * canvas.width; }
+                });
+                confettiReq = requestAnimationFrame(draw);
+            }
+            draw();
+        }
+        function stopConfetti() {
+            confettiActive = false;
+            if (confettiReq) cancelAnimationFrame(confettiReq);
+            const canvas = document.getElementById('confetti-canvas');
+            if (canvas) canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        // Start App
+        window.addEventListener('load', initApp);
+    </script>
+</body>
+</html>
